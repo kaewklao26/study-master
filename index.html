@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Study Master Pro 🚀</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#667eea">
+
+<!-- ✅ ใส่ Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body{
+    font-family:Arial;
+    text-align:center;
+    background:linear-gradient(to right,#667eea,#764ba2);
+    color:white;
+}
+.container{
+    background:white;
+    color:black;
+    padding:20px;
+    margin:20px auto;
+    width:370px;
+    border-radius:15px;
+}
+button{
+    margin:5px;
+    padding:8px 12px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>Study Master Pro 🚀</h1>
+
+<h2 id="timer">60:00</h2>
+
+<input type="number" id="studyInput" placeholder="เวลาที่อ่าน (นาที)">
+<input type="number" id="breakInput" placeholder="เวลาพัก (นาที)">
+<br><br>
+
+<select id="subjectSelect">
+<option value="คณิตศาสตร์">คณิตศาสตร์</option>
+<option value="วิทย์ศาสตร์">วิทย์ศาสตร์</option>
+<option value="ภาษาอังกฤษ">ภาษาอังกฤษ</option>
+<option value="ภาษาไทย">ภาษาไทย</option>
+<option value="สังคม">สังคม</option>
+<option value="ชีววิทยา">ชีววิทยา</option>
+<option value="เคมี">เคมี</option>
+<option value="ฟิสิกส์">ฟิสิกส์</option>
+</select>
+
+<br><br>
+
+<button onclick="startTimer()">เริ่ม</button>
+<button onclick="pauseTimer()">หยุด</button>
+<button onclick="resetTimer()">รีเซ็ต</button>
+
+<h3 id="modeStatus">โหมด: อ่านหนังสือ</h3>
+<h3 id="todayTotal">วันนี้อ่านไปแล้ว: 0 นาที</h3>
+
+</div>
+
+<div class="container">
+<h3>สถิติแต่ละวิชา</h3>
+<canvas id="subjectChart"></canvas>
+</div>
+
+<div class="container">
+<h3>สถิติย้อนหลัง 7 วัน</h3>
+<canvas id="weeklyChart"></canvas>
+</div>
+
+<script>
+let timer;
+let timeLeft = 3600;
+let isRunning = false;
+let isBreak = false;
+
+let studyData = JSON.parse(localStorage.getItem("studyData")) || {
+    "คณิตศาสตร์":0,"วิทย์ศาสตร์":0,"ภาษาอังกฤษ":0,
+    "ภาษาไทย":0,"สังคม":0,"ชีววิทยา":0,"เคมี":0,"ฟิสิกส์":0
+};
+
+let weeklyData = JSON.parse(localStorage.getItem("weeklyData")) || [];
+
+function saveData(){
+    localStorage.setItem("studyData",JSON.stringify(studyData));
+    localStorage.setItem("weeklyData",JSON.stringify(weeklyData));
+}
+
+function updateDisplay(){
+    const m=Math.floor(timeLeft/60);
+    const s=timeLeft%60;
+    document.getElementById("timer").textContent=
+        m+":"+(s<10?"0":"")+s;
+}
+
+function startTimer() {
+    if (isRunning) return;
+    
+    const studyMin = parseInt(document.getElementById("studyInput").value) || 60;
+    const breakMin = parseInt(document.getElementById("breakInput").value) || 5;
+    
+    if (!isBreak) {
+        timeLeft = studyMin * 60;
+        document.getElementById("modeStatus").textContent = "โหมด: อ่านหนังสือ";
+    } else {
+        timeLeft = breakMin * 60;
+        document.getElementById("modeStatus").textContent = "โหมด: พัก";
+    }
+    
+    isRunning = true;
+    
+    timer = setInterval(() => {
+        
+        if (timeLeft > 0) {
+            timeLeft--;
+            updateDisplay();
+        } else {
+            
+            clearInterval(timer);
+            isRunning = false;
+            
+            if (!isBreak) {
+                
+                const subject = document.getElementById("subjectSelect").value;
+                studyData[subject] += studyMin;
+                
+                weeklyData.push({
+                    date: new Date().toLocaleDateString(),
+                    minutes: studyMin
+                });
+                
+                if (weeklyData.length > 7) weeklyData.shift();
+                
+                saveData();
+                updateDashboard();
+                drawCharts();
+                
+                alert("อ่านครบแล้ว กดเริ่มเพื่อพัก 🎉");
+                
+            } else {
+                alert("พักครบแล้ว กดเริ่มเพื่ออ่านต่อ 💪");
+            }
+            
+            isBreak = !isBreak;
+        }
+        
+    }, 1000);
+}
+
+function pauseTimer(){
+    clearInterval(timer);
+    isRunning=false;
+}
+
+function resetTimer(){
+    clearInterval(timer);
+    isRunning=false;
+    isBreak=false;
+    timeLeft=3600;
+    document.getElementById("modeStatus").textContent="โหมด: อ่านหนังสือ";
+    updateDisplay();
+}
+
+function updateDashboard(){
+    let total=0;
+    for(let k in studyData) total+=studyData[k];
+    document.getElementById("todayTotal").textContent=
+        "วันนี้อ่านไปแล้ว: "+total+" นาที";
+}
+
+let subjectChart,weeklyChart;
+
+function drawCharts(){
+
+    if(subjectChart) subjectChart.destroy();
+    if(weeklyChart) weeklyChart.destroy();
+
+    subjectChart = new Chart(
+        document.getElementById("subjectChart"),
+        {
+            type: "bar",
+            data: {
+                labels: Object.keys(studyData),
+                datasets: [{
+                    label: "นาทีที่อ่าน",
+                    data: Object.values(studyData)
+                }]
+            }
+        }
+    );
+
+    weeklyChart = new Chart(
+        document.getElementById("weeklyChart"),
+        {
+            type: "line",
+            data: {
+                labels: weeklyData.map(d => d.date),
+                datasets: [{
+                    label: "นาทีต่อวัน",
+                    data: weeklyData.map(d => d.minutes)
+                }]
+            }
+        }
+    );
+}
+
+updateDisplay();
+updateDashboard();
+drawCharts();
+</script>
+
+</body>
+</html>
